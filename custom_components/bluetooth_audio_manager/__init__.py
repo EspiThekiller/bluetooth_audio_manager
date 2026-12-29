@@ -1,6 +1,4 @@
 import logging
-import os
-import aiohttp
 import subprocess
 
 from homeassistant.core import HomeAssistant
@@ -83,16 +81,18 @@ def disconnect_bluetooth(mac_address):
         return False
 
 async def reload_audio(hass: HomeAssistant):
-    """Reload audio using Supervisor API."""
+    """Reload audio using the official Supervisor connection (Unix socket)."""
     try:
-        supervisor_token = os.environ.get("SUPERVISOR_TOKEN")
-        if supervisor_token:
-            _LOGGER.info("Reloading audio via Supervisor API...")
-            headers = {"Authorization": f"Bearer {supervisor_token}"}
-            async with aiohttp.ClientSession() as session:
-                async with session.post("http://supervisor/audio/reload", headers=headers) as resp:
-                    _LOGGER.info(f"Audio reload status: {resp.status}")
-        else:
-            _LOGGER.warning("No SUPERVISOR_TOKEN found. Are you running Home Assistant OS/Supervised?")
+        from homeassistant.components.hassio import get_supervisor_connection
+    except ImportError:
+        _LOGGER.warning("Hass.io integration not available. Are you running Home Assistant OS/Supervised?")
+        return
+
+    try:
+        connection = get_supervisor_connection(hass)
+        url = connection.base_url.with_path("/audio/reload")
+        _LOGGER.info("Reloading audio via Supervisor connection...")
+        async with connection.session.post(url, headers=connection.auth_headers) as resp:
+            _LOGGER.info(f"Audio reload status: {resp.status}")
     except Exception as e:
         _LOGGER.error(f"Error reloading audio: {e}")
